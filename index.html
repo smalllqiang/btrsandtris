@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta
+      name="description"
+      content="俄罗斯沙块：落沙、连色、消融。带真实沙粒物理的俄罗斯方块 PWA。"
+    />
+    <meta name="theme-color" content="#0d0c0b" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="default"
+    />
+    <meta name="apple-mobile-web-app-title" content="俄罗斯沙块" />
+    <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <title>俄罗斯沙块 · SANDTRIS</title>
+    <script>
+      (() => {
+        try {
+          const raw = localStorage.getItem('btrsandtris.settings.v1');
+          const saved = raw ? JSON.parse(raw) : null;
+          const theme =
+            saved && (saved.theme === 'light' || saved.theme === 'dark')
+              ? saved.theme
+              : matchMedia('(prefers-color-scheme: light)').matches
+                ? 'light'
+                : 'dark';
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.style.colorScheme = theme;
+          document
+            .querySelector('meta[name="theme-color"]')
+            ?.setAttribute(
+              'content',
+              theme === 'light' ? '#f2ede2' : '#0d0c0b',
+            );
+        } catch {
+          document.documentElement.dataset.theme = 'dark';
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand" aria-label="俄罗斯沙块">
+          <span class="brand-mark" aria-hidden="true">
+            <span class="brand-grain brand-grain--red"></span>
+            <span class="brand-grain brand-grain--yellow"></span>
+            <span class="brand-grain brand-grain--blue"></span>
+            <span class="brand-grain brand-grain--green"></span>
+          </span>
+          <div class="brand-copy">
+            <span class="brand-kicker">SANDTRIS</span>
+            <h1>俄罗斯沙块</h1>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <span class="ready-badge">
+            <span class="ready-dot"></span>
+            <span>PWA READY</span>
+          </span>
+          <button
+            id="themeToggle"
+            class="icon-button"
+            type="button"
+            aria-label="切换到白天主题"
+            title="切换主题"
+          >
+            <svg
+              class="icon icon-sun"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="4"></circle>
+              <path
+                d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"
+              ></path>
+            </svg>
+            <svg
+              class="icon icon-moon"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <path
+                d="M20.2 14.6A8.4 8.4 0 0 1 9.4 3.8a8.4 8.4 0 1 0 10.8 10.8Z"
+              ></path>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="layout" id="layout">
+        <section class="board-column" aria-label="游戏区域">
+          <div class="board-frame" id="boardFrame">
+            <div class="playfield" id="playfield">
+              <canvas
+                id="boardCanvas"
+                role="img"
+                aria-label="俄罗斯沙块游戏区域"
+              ></canvas>
+
+              <div class="warning-line" id="warningLine">
+                <span class="warning-dash" aria-hidden="true"></span>
+                <span class="warning-label">警戒线</span>
+              </div>
+
+              <div class="fx-layer" id="fxLayer" aria-hidden="true"></div>
+
+              <div class="overlay" id="startOverlay">
+                <div class="overlay-panel start-panel">
+                  <span class="eyebrow">READY TO POUR</span>
+                  <h2>让沙子<br />落下来</h2>
+                  <p>同色沙流连接左右两侧，整片消融。</p>
+                  <button
+                    id="startButton"
+                    class="primary-button start-button"
+                    type="button"
+                  >
+                    <svg
+                      class="icon icon-play"
+                      viewBox="0 0 24 24"
+                      aria-hidden="true"
+                    >
+                      <path d="m8 5 11 7-11 7V5Z"></path>
+                    </svg>
+                    <span>开始游戏</span>
+                  </button>
+                  <span class="micro-hint">ENTER / 点击开始</span>
+                </div>
+              </div>
+
+              <div class="overlay" id="pauseOverlay" hidden>
+                <div class="overlay-panel compact-panel">
+                  <span class="overlay-symbol" aria-hidden="true">
+                    <span></span><span></span>
+                  </span>
+                  <span class="eyebrow">PAUSED</span>
+                  <h2>已暂停</h2>
+                  <p>沙子悬在半空。</p>
+                  <button
+                    id="resumeButton"
+                    class="primary-button"
+                    type="button"
+                  >
+                    <svg
+                      class="icon icon-play"
+                      viewBox="0 0 24 24"
+                      aria-hidden="true"
+                    >
+                      <path d="m8 5 11 7-11 7V5Z"></path>
+                    </svg>
+                    <span>继续游戏</span>
+                  </button>
+                  <span class="micro-hint">按 P 继续</span>
+                </div>
+              </div>
+
+              <div class="overlay" id="gameOverOverlay" hidden>
+                <div class="overlay-panel gameover-panel">
+                  <span class="eyebrow">GAME OVER</span>
+                  <h2>本局结束</h2>
+                  <p>沙堆越过了警戒线。</p>
+                  <span class="record-badge" id="recordBadge" hidden>
+                    新纪录
+                  </span>
+                  <div class="result-grid">
+                    <div>
+                      <span>分数</span>
+                      <strong id="finalScore">0</strong>
+                    </div>
+                    <div>
+                      <span>用时</span>
+                      <strong id="finalTime">00:00</strong>
+                    </div>
+                  </div>
+                  <button
+                    id="againButton"
+                    class="primary-button"
+                    type="button"
+                  >
+                    <svg
+                      class="icon"
+                      viewBox="0 0 24 24"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M20 11a8 8 0 1 0-2.34 5.66M20 5v6h-6"
+                      ></path>
+                    </svg>
+                    <span>再来一局</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <aside class="sidebar" id="sidebar" aria-label="游戏信息">
+          <section class="panel next-panel">
+            <div class="panel-heading">
+              <span class="panel-kicker">NEXT</span>
+              <span class="panel-title">下一个</span>
+            </div>
+            <div
+              class="next-preview"
+              id="nextPreview"
+              aria-label="下一个方块"
+            ></div>
+          </section>
+
+          <section class="panel stats-panel">
+            <div class="stat-block stat-score">
+              <span class="stat-label">
+                <span>分数</span>
+                <span>SCORE</span>
+              </span>
+              <div class="score-line">
+                <strong id="scoreValue">0</strong>
+                <span class="combo-badge" id="comboBadge" hidden>×2</span>
+              </div>
+            </div>
+
+            <div class="stat-divider"></div>
+
+            <div class="stat-pair">
+              <div>
+                <span class="stat-label">
+                  <span>用时</span>
+                  <span>TIME</span>
+                </span>
+                <strong id="timeValue">00:00</strong>
+              </div>
+              <div>
+                <span class="stat-label">
+                  <span>最高</span>
+                  <span>BEST</span>
+                </span>
+                <strong id="bestValue">0</strong>
+              </div>
+            </div>
+          </section>
+
+          <div class="actions">
+            <button
+              id="pauseButton"
+              class="action-button action-primary"
+              type="button"
+              disabled
+            >
+              <span class="action-icon">
+                <svg
+                  class="icon icon-pause"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path d="M8 5v14M16 5v14"></path>
+                </svg>
+                <svg
+                  class="icon icon-resume"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path d="m8 5 11 7-11 7V5Z"></path>
+                </svg>
+              </span>
+              <span class="action-label" id="pauseLabel">暂停</span>
+              <kbd>P</kbd>
+            </button>
+
+            <button
+              id="restartButton"
+              class="action-button"
+              type="button"
+            >
+              <span class="action-icon">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    d="M20 11a8 8 0 1 0-2.34 5.66M20 5v6h-6"
+                  ></path>
+                </svg>
+              </span>
+              <span class="action-label">重开</span>
+            </button>
+
+            <button
+              id="settingsButton"
+              class="action-button"
+              type="button"
+            >
+              <span class="action-icon">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3"></circle>
+                  <path
+                    d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.09A1.7 1.7 0 0 0 9 19.36a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.63 15a1.7 1.7 0 0 0-1.56-1.03H3v-4h.09A1.7 1.7 0 0 0 4.64 9a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.63a1.7 1.7 0 0 0 1.03-1.56V3h4v.09A1.7 1.7 0 0 0 15 4.64a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.37 9c.15.63.7 1.03 1.56 1.03H21v4h-.09A1.7 1.7 0 0 0 19.4 15Z"
+                  ></path>
+                </svg>
+              </span>
+              <span class="action-label">设置</span>
+            </button>
+          </div>
+        </aside>
+      </main>
+
+      <footer class="footer">
+        <p class="desktop-controls">
+          <kbd>←</kbd><kbd>→</kbd>
+          <span>移动</span>
+          <kbd>↑</kbd>
+          <span>旋转</span>
+          <kbd>↓</kbd>
+          <span>落地</span>
+          <kbd>P</kbd>
+          <span>暂停</span>
+        </p>
+        <p class="mobile-controls">
+          拖动移动 · 轻点旋转 · 双击落地
+        </p>
+        <p class="footer-mark">SAND / PHYSICS / 60FPS</p>
+      </footer>
+    </div>
+
+    <dialog
+      class="settings-dialog"
+      id="settingsDialog"
+      aria-labelledby="settingsTitle"
+    >
+      <div class="settings-head">
+        <div>
+          <span class="eyebrow">SETTINGS</span>
+          <h2 id="settingsTitle">设置</h2>
+        </div>
+        <button
+          class="icon-button close-settings"
+          id="closeSettingsButton"
+          type="button"
+          aria-label="关闭设置"
+        >
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 6l12 12M18 6 6 18"></path>
+          </svg>
+        </button>
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-copy">
+          <strong>主题</strong>
+          <span>黑与白，随时切换</span>
+        </div>
+        <div class="theme-choice" role="group" aria-label="主题选择">
+          <button type="button" data-theme-choice="dark">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M20.2 14.6A8.4 8.4 0 0 1 9.4 3.8a8.4 8.4 0 1 0 10.8 10.8Z"
+              ></path>
+            </svg>
+            <span>黑夜</span>
+          </button>
+          <button type="button" data-theme-choice="light">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path
+                d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"
+              ></path>
+            </svg>
+            <span>白天</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-copy">
+          <strong>音效</strong>
+          <span>落沙、消融与操作反馈</span>
+        </div>
+        <button
+          class="switch"
+          id="soundToggle"
+          type="button"
+          role="switch"
+          aria-checked="true"
+        >
+          <span class="switch-knob"></span>
+        </button>
+      </div>
+
+      <button class="install-row" id="installButton" type="button" hidden>
+        <span class="install-icon">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v3h16v-3"></path>
+          </svg>
+        </span>
+        <span class="install-copy">
+          <strong>安装到主屏幕</strong>
+          <span>离线也能随时开一局</span>
+        </span>
+        <span class="install-action">安装</span>
+      </button>
+
+      <button class="reset-row" id="resetScoreButton" type="button">
+        <span>重置最高分</span>
+        <span id="resetHint">当前 <b id="settingsBestValue">0</b></span>
+      </button>
+
+      <div class="settings-foot">
+        <p>最高分与设置仅保存在本设备。</p>
+        <button
+          class="primary-button"
+          id="doneSettingsButton"
+          type="button"
+        >
+          完成
+        </button>
+      </div>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <div class="sr-only" id="liveStatus" aria-live="polite"></div>
+
+    <noscript>
+      <p style="padding: 24px; text-align: center">
+        请启用 JavaScript 来运行俄罗斯沙块。
+      </p>
+    </noscript>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

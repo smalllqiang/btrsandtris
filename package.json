@@ -1,0 +1,36 @@
+{
+  "name": "btrsandtris",
+  "private": true,
+  "version": "1.0.0",
+  "description": "俄罗斯沙块 · 一款带真实落沙物理的俄罗斯方块 PWA",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/smalllqiang/btrsandtris.git"
+  },
+  "keywords": [
+    "tetris",
+    "sand",
+    "sandtris",
+    "pwa",
+    "game"
+  ],
+  "author": "smalllqiang",
+  "license": "MIT",
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=20.19"
+  }
+}
