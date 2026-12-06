@@ -2,6 +2,8 @@
 
 > 落沙、连色、消融。一个把俄罗斯方块和落沙物理揉在一起的 PWA 小游戏。
 
+线上地址：<https://sandtris.game.slq.moe>
+
 <p align="center">
   <img src="./docs/preview-desktop.png" alt="俄罗斯沙块桌面端：夜间主题下的游戏画面" width="880">
 </p>
@@ -56,6 +58,27 @@ npm run preview   # 本地预览生产构建，http://127.0.0.1:4173
 
 生产构建会由 `vite-plugin-pwa` 生成 `manifest.webmanifest`、`sw.js` 和 Workbox 运行时。PWA 安装要求通过 HTTPS（或 localhost）访问。
 
+## 部署
+
+线上版本托管在 Cloudflare Workers Static Assets，域名 <https://sandtris.game.slq.moe>。
+
+```bash
+npm run cf:whoami    # 检查 Cloudflare 登录状态
+npm run cf:login     # 首次使用或凭据过期时登录；远程环境加 -- --device
+npm run cf:dry-run   # 构建并检查产物与 Wrangler 配置
+npm run cf:deploy    # 构建并发布
+```
+
+- Worker 名称 `btrsandtris`，静态资源目录 `dist/`，Custom Domain 为
+  `sandtris.game.slq.moe`，配置见 [`wrangler.jsonc`](./wrangler.jsonc)。
+- `public/_headers` 会随构建复制为 `dist/_headers`，控制 `sw.js`、Manifest 和
+  哈希静态资源的缓存策略，并附带基础安全响应头。
+- 登录凭据保存在仓库内的 `.wrangler-home/`，该目录已被 `.gitignore` 忽略，不要提交。
+- CI 中可改用 `CLOUDFLARE_API_TOKEN` 和 `CLOUDFLARE_ACCOUNT_ID` 环境变量部署。
+
+Custom Domain 首次部署会自动创建 DNS 记录并签发证书。刚部署后如果访问出现
+TLS handshake failure，通常是在等待证书签发，过几分钟再试即可。
+
 ## 技术实现
 
 - **Vite + TypeScript**，无 UI 框架。
@@ -81,10 +104,14 @@ npm run preview   # 本地预览生产构建，http://127.0.0.1:4173
 │       ├── engine.test.ts     # 游戏逻辑测试
 │       ├── renderer.ts        # 沙粒纹理 canvas 渲染
 │       └── shapes.ts          # 七种骨牌与旋转
-├── public/icons/              # PWA 图标
+├── public/
+│   ├── icons/                 # PWA 图标
+│   └── _headers               # Cloudflare 响应头与缓存策略
 ├── assets/                    # 图标 SVG 源文件
 ├── docs/                      # README 预览图
-└── vite.config.ts             # PWA manifest / service worker 配置
+├── scripts/wrangler.mjs       # 使用仓库内凭据目录的 Wrangler 包装器
+├── vite.config.ts             # PWA manifest / service worker 配置
+└── wrangler.jsonc             # Cloudflare Worker / Custom Domain 配置
 ```
 
 ## 灵感来源

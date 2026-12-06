@@ -1,9 +1,15 @@
 node_modules/
 dist/
 .npm-cache/
+.npm-logs/
+.wrangler/
+.wrangler-home/
 .vite/
 coverage/
 shots/
+.screens/
+.chrome-profile/
+.chrome-*/
 *.local
 .DS_Store
 .npm-cache*/

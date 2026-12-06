@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "btrsandtris",
+  "compatibility_date": "2026-12-06",
+  "assets": {
+    "directory": "./dist"
+  },
+  "routes": [
+    {
+      "pattern": "sandtris.game.slq.moe",
+      "custom_domain": true
+    }
+  ]
+}
