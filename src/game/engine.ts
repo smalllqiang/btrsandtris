@@ -12,7 +12,9 @@ import {
 import {
   SHAPES,
   cloneMatrix,
+  horizontalSpan,
   rotateMatrix,
+  type HorizontalSpan,
   type Matrix,
 } from './shapes';
 
@@ -232,22 +234,57 @@ export class SandtrisGame {
   rotate(direction: 1 | -1 = 1): boolean {
     if (this.phase !== 'running' || !this.activePiece) return false;
 
-    const rotated = rotateMatrix(this.activePiece.matrix, direction);
     const piece = this.activePiece;
+    const rotated = rotateMatrix(piece.matrix, direction);
+    const snapOffset = this.wallSnapOffset(
+      piece.x,
+      horizontalSpan(piece.matrix),
+      horizontalSpan(rotated),
+    );
 
     for (const [kickX, kickY] of ROTATION_KICKS) {
       const nextX = piece.x + kickX * GRAIN;
       const nextY = piece.y + kickY * GRAIN;
-      if (this.canPlace(nextX, nextY, rotated)) {
-        piece.x = nextX;
-        piece.y = nextY;
-        piece.matrix = rotated;
-        this.emit({ type: 'rotate' });
-        return true;
-      }
+      if (!this.canPlace(nextX, nextY, rotated)) continue;
+
+      // A wall-hugging piece should stay flush: rotations can add an empty
+      // leading/trailing column (L/J, S/Z, T), which would otherwise leave a
+      // one-cell gap against the wall the player was already touching.
+      const flushX = piece.x + snapOffset;
+      piece.x =
+        snapOffset !== 0 && this.canPlace(flushX, nextY, rotated)
+          ? flushX
+          : nextX;
+      piece.y = nextY;
+      piece.matrix = rotated;
+      this.emit({ type: 'rotate' });
+      return true;
     }
 
     return false;
+  }
+
+  /**
+   * Pixels the piece must shift when rotating to keep its filled cells flush
+   * against the wall it is currently touching. Returns 0 when it is not
+   * touching exactly one wall, or when the correction would exceed one cell
+   * (so the 4-wide I piece keeps its matrix-relative position).
+   */
+  private wallSnapOffset(
+    x: number,
+    before: HorizontalSpan,
+    after: HorizontalSpan,
+  ): number {
+    const touchesLeft = x + before.left * GRAIN <= 0.5;
+    const touchesRight =
+      x + (before.right + 1) * GRAIN >= BOARD_W - 0.5;
+    if (touchesLeft === touchesRight) return 0;
+
+    const offset = touchesLeft
+      ? (before.left - after.left) * GRAIN
+      : (before.right - after.right) * GRAIN;
+
+    return Math.abs(offset) <= GRAIN ? offset : 0;
   }
 
   hardDrop(): boolean {
@@ -274,8 +311,11 @@ export class SandtrisGame {
   dragTo(targetX: number): boolean {
     if (this.phase !== 'running' || !this.activePiece) return false;
 
-    const minX = 0;
-    const maxX = BOARD_W - this.activePiece.matrix[0].length * GRAIN;
+    // Clamp against the filled cells, not the matrix box: a rotated L has an
+    // empty leading column that must be allowed to hang past the wall.
+    const span = horizontalSpan(this.activePiece.matrix);
+    const minX = -span.left * GRAIN;
+    const maxX = BOARD_W - (span.right + 1) * GRAIN;
     const clampedTarget = Math.max(minX, Math.min(maxX, targetX));
     let moved = false;
     let guard = 0;

@@ -9,6 +9,13 @@ export interface ShapeDefinition {
 
 export type Matrix = number[][];
 
+export interface HorizontalSpan {
+  /** Matrix column of the leftmost filled cell. */
+  left: number;
+  /** Matrix column of the rightmost filled cell. */
+  right: number;
+}
+
 const SHAPE_LIST: ShapeDefinition[] = [
   {
     id: 'I',
@@ -106,6 +113,31 @@ export function rotateMatrix(matrix: Matrix, direction: 1 | -1 = 1): Matrix {
   }
 
   return result;
+}
+
+/**
+ * Columns spanned by the filled cells of a matrix. Matrices keep empty columns
+ * from their square rotation, so movement limits must use this span rather
+ * than the raw matrix width.
+ */
+export function horizontalSpan(matrix: Matrix): HorizontalSpan {
+  let left = -1;
+  let right = -1;
+
+  for (let row = 0; row < matrix.length; row += 1) {
+    for (let col = 0; col < matrix[row].length; col += 1) {
+      if (!matrix[row][col]) continue;
+      if (left < 0 || col < left) left = col;
+      if (col > right) right = col;
+    }
+  }
+
+  if (right < 0) {
+    const width = matrix[0]?.length ?? 0;
+    return { left: 0, right: width - 1 };
+  }
+
+  return { left, right };
 }
 
 /** Trim a matrix to the occupied bounding box, for the next-piece preview. */

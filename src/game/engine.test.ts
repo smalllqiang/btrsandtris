@@ -6,7 +6,7 @@ import {
   WARNING_Y,
 } from './constants';
 import { SandtrisGame, type GameEvent } from './engine';
-import { rotateMatrix, trimMatrix } from './shapes';
+import { SHAPES, rotateMatrix, trimMatrix } from './shapes';
 
 function fillRow(
   game: SandtrisGame,
@@ -32,6 +32,27 @@ function advance(game: SandtrisGame, seconds: number): void {
   const step = 1 / 60;
   const steps = Math.ceil(seconds / step);
   for (let i = 0; i < steps; i += 1) game.update(step);
+}
+
+/** Board columns (in grains) covered by the active piece's filled cells. */
+function occupiedSpan(game: SandtrisGame): { left: number; right: number } {
+  const piece = game.active;
+  if (!piece) throw new Error('No active piece');
+
+  const baseX = Math.round(piece.x);
+  let left = Infinity;
+  let right = -Infinity;
+
+  piece.matrix.forEach((row) => {
+    row.forEach((filled, colIndex) => {
+      if (!filled) return;
+      const cellX = baseX + colIndex * GRAIN;
+      left = Math.min(left, cellX);
+      right = Math.max(right, cellX + GRAIN);
+    });
+  });
+
+  return { left, right };
 }
 
 describe('SandtrisGame', () => {
@@ -171,6 +192,105 @@ describe('SandtrisGame', () => {
     advance(game, 1.5);
 
     expect(game.phase).toBe('gameover');
+  });
+});
+
+describe('horizontal wall hugging', () => {
+  function shapeMatrix(id: (typeof SHAPES)[number]['id']): number[][] {
+    const shape = SHAPES.find((candidate) => candidate.id === id);
+    if (!shape) throw new Error(`Missing shape ${id}`);
+    return shape.matrix.map((row) => [...row]);
+  }
+
+  function rotateTimes(matrix: number[][], times: number): number[][] {
+    let result = matrix.map((row) => [...row]);
+    for (let i = 0; i < times; i += 1) result = rotateMatrix(result, 1);
+    return result;
+  }
+
+  it('drags a rotated L (3 high, 2 wide) flush against the left wall', () => {
+    const game = new SandtrisGame();
+    game.start();
+    game.grid.fill(0);
+
+    const piece = game.active;
+    if (!piece) throw new Error('No active piece');
+    piece.matrix = rotateMatrix(shapeMatrix('L'), 1);
+    piece.x = 32;
+    piece.y = 0;
+
+    game.dragTo(-BOARD_W * 10);
+
+    expect(occupiedSpan(game).left).toBe(0);
+  });
+
+  it('drags a shape with a trailing empty column flush against the right wall', () => {
+    const game = new SandtrisGame();
+    game.start();
+    game.grid.fill(0);
+
+    const piece = game.active;
+    if (!piece) throw new Error('No active piece');
+    // Three clockwise turns leave L's occupied cells in columns 0-1.
+    piece.matrix = rotateTimes(shapeMatrix('L'), 3);
+    piece.x = 56;
+    piece.y = 0;
+
+    game.dragTo(BOARD_W * 10);
+
+    expect(occupiedSpan(game).right).toBe(BOARD_W);
+  });
+
+  it('keeps the piece flush when a rotation empties its left column', () => {
+    const game = new SandtrisGame();
+    game.start();
+    game.grid.fill(0);
+
+    const piece = game.active;
+    if (!piece) throw new Error('No active piece');
+    // Clockwise-twice L: filled cells start in column 0.
+    piece.matrix = rotateTimes(shapeMatrix('L'), 2);
+    piece.x = 0;
+    piece.y = 0;
+
+    // Counter-clockwise L has an empty first column; the piece must shift
+    // left instead of leaving a one-cell gap at the wall.
+    expect(game.rotate(-1)).toBe(true);
+    expect(occupiedSpan(game).left).toBe(0);
+  });
+
+  it('keeps the piece flush when a rotation empties its right column', () => {
+    const game = new SandtrisGame();
+    game.start();
+    game.grid.fill(0);
+
+    const piece = game.active;
+    if (!piece) throw new Error('No active piece');
+    piece.matrix = shapeMatrix('L');
+    piece.x = BOARD_W - 3 * GRAIN;
+    piece.y = 0;
+    expect(occupiedSpan(game).right).toBe(BOARD_W);
+
+    // Counter-clockwise L ends up in columns 0-1, leaving column 2 empty.
+    expect(game.rotate(-1)).toBe(true);
+    expect(occupiedSpan(game).right).toBe(BOARD_W);
+  });
+
+  it('does not teleport the I piece when it rotates at a wall', () => {
+    const game = new SandtrisGame();
+    game.start();
+    game.grid.fill(0);
+
+    const piece = game.active;
+    if (!piece) throw new Error('No active piece');
+    piece.matrix = shapeMatrix('I');
+    piece.x = 0;
+    piece.y = 0;
+
+    expect(game.rotate(1)).toBe(true);
+    // The vertical I keeps its matrix-relative column instead of snapping to
+    // the wall with a two-cell jump.
+    expect(occupiedSpan(game).left).toBe(2 * GRAIN);
   });
 });
 

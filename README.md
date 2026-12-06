@@ -51,7 +51,7 @@
 ```bash
 npm install
 npm run dev       # http://127.0.0.1:5173
-npm test          # 11 个游戏逻辑单元测试
+npm test          # 16 个游戏逻辑单元测试
 npm run build     # 类型检查 + 生产构建，输出到 dist/
 npm run preview   # 本地预览生产构建，http://127.0.0.1:4173
 ```
