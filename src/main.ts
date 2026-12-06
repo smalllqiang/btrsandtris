@@ -7,11 +7,7 @@ import {
   type ColorId,
   type ThemeName,
 } from './game/constants';
-import {
-  SandtrisGame,
-  type GameEvent,
-  type OrientationSnapshot,
-} from './game/engine';
+import { SandtrisGame, type GameEvent } from './game/engine';
 import { BoardRenderer } from './game/renderer';
 import { SHAPES, trimMatrix } from './game/shapes';
 import { loadSettings, saveSettings } from './storage';
@@ -30,16 +26,14 @@ interface DragState {
   startClientY: number;
   startPieceX: number;
   moved: boolean;
+  dropped: boolean;
   startedAt: number;
 }
 
-interface TapRecord {
-  at: number;
-  x: number;
-  y: number;
-  serial: number;
-  orientation: OrientationSnapshot | null;
-}
+/** Downward swipe distance (CSS px) that triggers an immediate drop. */
+const SWIPE_DROP_DISTANCE = 30;
+/** How much more vertical than horizontal a drop swipe must be. */
+const SWIPE_DROP_DOMINANCE = 1.2;
 
 const COLOR_NAMES: Record<ColorId, string> = {
   1: '红',
@@ -141,7 +135,6 @@ let lastBestText = '';
 let lastPhase = '';
 let lastCombo = 0;
 let drag: DragState | null = null;
-let lastTap: TapRecord | null = null;
 let toastTimer = 0;
 let installPrompt: BeforeInstallPromptEvent | null = null;
 let resumeAfterSettings = false;
@@ -367,7 +360,6 @@ function startNewGame(): void {
   sound.unlock();
   sound.play('start');
   drag = null;
-  lastTap = null;
   heldDirections.clear();
   game.setMoveDirection(0);
   clearEffects();
@@ -585,35 +577,27 @@ function scheduleLayout(): void {
   window.requestAnimationFrame(layoutGame);
 }
 
+function isDropSwipe(deltaX: number, deltaY: number): boolean {
+  return (
+    deltaY >= SWIPE_DROP_DISTANCE &&
+    deltaY >= Math.abs(deltaX) * SWIPE_DROP_DOMINANCE
+  );
+}
+
 function onPointerDown(event: PointerEvent): void {
   if (!event.isPrimary) return;
   if (event.button !== undefined && event.button !== 0) return;
   if (game.phase !== 'running' || !game.active) return;
   if ((event.target as Element).closest('.overlay')) return;
 
-  const now = performance.now();
-  if (
-    lastTap &&
-    now - lastTap.at < 340 &&
-    Math.hypot(event.clientX - lastTap.x, event.clientY - lastTap.y) < 34 &&
-    lastTap.serial === game.active.serial
-  ) {
-    event.preventDefault();
-    game.restoreOrientation(lastTap.orientation);
-    lastTap = null;
-    drag = null;
-    game.hardDrop();
-    return;
-  }
-
-  lastTap = null;
   drag = {
     pointerId: event.pointerId,
     startClientX: event.clientX,
     startClientY: event.clientY,
     startPieceX: game.active.x,
     moved: false,
-    startedAt: now,
+    dropped: false,
+    startedAt: performance.now(),
   };
   playfield.setPointerCapture?.(event.pointerId);
   playfield.classList.add('is-dragging');
@@ -625,7 +609,31 @@ function onPointerMove(event: PointerEvent): void {
   const deltaX = event.clientX - drag.startClientX;
   const deltaY = event.clientY - drag.startClientY;
 
+  if (drag.dropped) return;
   if (Math.hypot(deltaX, deltaY) > 6) drag.moved = true;
+
+  if (
+    drag.moved &&
+    game.phase === 'running' &&
+    game.active &&
+    isDropSwipe(deltaX, deltaY)
+  ) {
+    drag.dropped = true;
+    playfield.classList.remove('is-dragging');
+    game.hardDrop();
+    if (event.pointerType !== 'mouse') event.preventDefault();
+    return;
+  }
+
+  // A downward swipe is a drop gesture, not a sideways drag.
+  if (
+    drag.moved &&
+    game.phase === 'running' &&
+    game.active &&
+    deltaY >= Math.abs(deltaX) * SWIPE_DROP_DOMINANCE
+  ) {
+    return;
+  }
 
   if (drag.moved && game.phase === 'running' && game.active) {
     const rect = playfield.getBoundingClientRect();
@@ -645,6 +653,20 @@ function onPointerUp(event: PointerEvent): void {
     playfield.releasePointerCapture(event.pointerId);
   }
 
+  const deltaX = event.clientX - completedDrag.startClientX;
+  const deltaY = event.clientY - completedDrag.startClientY;
+
+  if (
+    !completedDrag.dropped &&
+    game.phase === 'running' &&
+    game.active &&
+    isDropSwipe(deltaX, deltaY)
+  ) {
+    game.hardDrop();
+    if (event.pointerType !== 'mouse') event.preventDefault();
+    return;
+  }
+
   if (
     completedDrag.moved ||
     performance.now() - completedDrag.startedAt > 360 ||
@@ -654,15 +676,7 @@ function onPointerUp(event: PointerEvent): void {
     return;
   }
 
-  const orientation = game.captureOrientation();
-  const rotated = game.rotate();
-  lastTap = {
-    at: performance.now(),
-    x: event.clientX,
-    y: event.clientY,
-    serial: game.active?.serial ?? -1,
-    orientation: rotated ? orientation : null,
-  };
+  game.rotate();
   if (event.pointerType !== 'mouse') event.preventDefault();
 }
 
